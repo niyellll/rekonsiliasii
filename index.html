@@ -40,7 +40,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div class="shell">
 <aside>
 <div class="logo"><span class="mark" aria-hidden="true">≋</span> Rekonsiliasi</div>
-<div><p class="nav-label">Laporan</p><nav id="nav" aria-label="Bagian laporan">
+<div><p class="nav-label" id="nav-label" hidden>Laporan</p><nav id="nav" aria-label="Bagian laporan" hidden>
 <button class="nav" type="button" data-view="Ringkasan"><span class="ico" aria-hidden="true">◫</span> Ringkasan</button>
 <button class="nav" type="button" data-view="tahun"><span class="ico" aria-hidden="true">▤</span> Per tahun</button>
 <button class="nav" type="button" data-view="Cek Beda Harga"><span class="ico" aria-hidden="true">≠</span> Beda harga</button>
@@ -51,11 +51,12 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 </aside>
 <main>
 <div class="top"><span class="context">FEVES / Retur penjualan</span><div class="actions">
-<button id="demo" class="btn" type="button">Lihat demo</button><button id="open" class="btn primary" type="button">＋ Buka Excel</button>
+<button id="open" class="btn primary" type="button">＋ Buka Excel</button>
 <input id="file" type="file" accept=".xlsx" hidden>
 </div></div>
-<header class="hero"><div><p class="eyebrow">Retur penjualan</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Bandingkan nilai retur, kuantitas, dan selisih harga per tahun.</p></div><span class="period" id="period">2022–2025</span></header>
-<div class="file-strip" id="drop"><div class="source"><span class="pill" id="source">DATA DEMO</span><span id="status" role="status">Angka contoh. Buka atau seret Excel hasil rekonsiliasi ke halaman ini.</span></div></div>
+<header class="hero"><div><p class="eyebrow">Retur penjualan</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Bandingkan nilai retur, kuantitas, dan selisih harga per tahun.</p></div><span class="period" id="period" hidden></span></header>
+<div class="file-strip" id="drop"><div class="source"><span class="pill" id="source" hidden>EXCEL LOKAL</span><span id="status" role="status">Buka atau seret file Excel hasil rekonsiliasi ke halaman ini.</span></div></div>
+<div id="report" hidden>
 <section class="cards" id="cards" aria-label="Total rekonsiliasi"></section>
 <section class="panel" aria-labelledby="chart-title">
 <div class="section-title"><div><h2 id="chart-title">Nilai retur per tahun</h2><p>Pilih tahun pada grafik untuk melihat rinciannya.</p></div><div class="legend"><span><i class="dot"></i>SRV</span><span><i class="dot pr"></i>PR</span><button class="btn" id="all" type="button">Semua tahun</button></div></div>
@@ -67,6 +68,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div class="scroll" tabindex="0" aria-label="Tabel hasil rekonsiliasi"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
 <div class="pages"><output id="count" aria-live="polite"></output><button id="prev" class="btn" type="button">← Sebelumnya</button><button id="next" class="btn" type="button">Berikutnya →</button></div>
 </section>
+</div>
 </main>
 </div>
 <script>
@@ -75,39 +77,6 @@ const money = new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR',ma
 const compact = new Intl.NumberFormat('id-ID', {notation:'compact',maximumFractionDigits:1});
 const format = new Intl.NumberFormat('id-ID',{maximumFractionDigits:4});
 const pageSize = 40;
-const demoData = new Map();
-const yearHeaders = ['ID Grup','Status','Produk SRV','Produk PR','Price','QTY SRV','QTY PR','Subtotal SRV','Subtotal PR','Selisih QTY PR - SRV','Selisih nilai PR - SRV'];
-const summaryHeaders = ['Tahun','Grup cocok','Grup SRV sendiri','Grup PR sendiri','QTY SRV','QTY PR','Nilai SRV','Nilai PR','Selisih PR - SRV'];
-const sampleNames = ['Sampo Aloe','Masker Rambut','Pewarna Cokelat','Serum Rambut'];
-const demoDetails = {SRV:[], PR:[]};
-const differences = [];
-const summaries = [];
-for (const [i, year] of [2022,2023,2024,2025].entries()) {
-  const sample = [];
-  sampleNames.forEach((name,j) => {
-    const id = `${year}-000${j+1}`, price = [45000,56000,38000,72000][j];
-    const a = Math.round((610+j*138)*(1+i*.21));
-    const b = Math.round((510+j*181)*(1+i*.30));
-    if (j < 3) {
-      sample.push([id,'Cocok',name,name,price,a,b,price*a,price*b,b-a,price*(b-a)]);
-      demoDetails.SRV.push([year,id,name,a,price]);
-      demoDetails.PR.push([year,id,name,b,price]);
-    } else {
-      sample.push([id+'A','Hanya SRV',name,'',price,a,0,price*a,0,-a,-price*a]);
-      sample.push([id+'B','Hanya PR','',name,price+5000,0,b,0,(price+5000)*b,b,(price+5000)*b]);
-      demoDetails.SRV.push([year,id+'A',name,a,price]);
-      demoDetails.PR.push([year,id+'B',name,b,price+5000]);
-      differences.push([year,name,price,price+5000,id+'A',id+'B']);
-    }
-  });
-  const total = col => sample.reduce((sum,row) => sum+row[col],0);
-  summaries.push([year,3,1,1,total(5),total(6),total(7),total(8),total(8)-total(7)]);
-  demoData.set(String(year),[yearHeaders,...sample]);
-}
-demoData.set('Ringkasan',[summaryHeaders,...summaries]);
-demoData.set('Cek Beda Harga',[['Tahun','Nama setelah normalisasi','Price SRV','Price PR','ID Grup SRV','ID Grup PR'],...differences]);
-for (const side of ['SRV','PR']) demoData.set('Detail '+side,[['Tahun','ID Grup','Produk','QTY','Price'],...demoDetails[side]]);
-
 let data, header = [], rows = [], matched = [], summary = [], year = '', page = 0;
 let order = {index:-1, direction:1}, generation = 0;
 const value = (row,index) => row[index] ?? '';
@@ -137,13 +106,14 @@ function loadData(tabs,filename) {
   data=tabs;
   summary=totals.sort((a,b)=>Number(a[0])-Number(b[0]));
   year='';
-  $('source').textContent=filename ? 'EXCEL LOKAL' : 'DATA DEMO';
+  $('source').hidden=false;
   $('status').classList.remove('error');
-  $('status').textContent=filename || 'Angka contoh. Buka atau seret Excel hasil rekonsiliasi ke halaman ini.';
+  $('status').textContent=filename;
   $('period').textContent=summary.length>1 ? `${summary[0][0]}–${summary.at(-1)[0]}` : summary[0][0];
   const names=['Ringkasan',...tabs.keys()].filter((name,i,all) => all.indexOf(name)===i);
   $('sheet').replaceChildren(...names.map(name => new Option(yearTab(name) ? 'Rekonsiliasi '+name : name,name)));
   select('Ringkasan');
+  for (const id of ['report','nav','nav-label','period']) $(id).hidden=false;
 }
 
 function renderOverview() {
@@ -272,7 +242,6 @@ async function openFile(file) {
 
 $('open').onclick=()=>$('file').click();
 $('file').onchange=()=>{openFile($('file').files[0]);$('file').value='';};
-$('demo').onclick=()=>{generation++;loadData(demoData);};
 $('all').onclick=()=>select('Ringkasan');
 $('sheet').onchange=()=>select($('sheet').value);
 $('search').oninput=$('filter').onchange=()=>{page=0;render();};
@@ -317,7 +286,6 @@ document.addEventListener('drop',event=>{
   $('drop').classList.remove('drag');
   openFile(file);
 });
-loadData(demoData);
 </script>
 </body>
 </html>
