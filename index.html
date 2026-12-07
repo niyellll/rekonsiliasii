@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.sheetjs.com; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Rekonsiliasi SRV &amp; PR</title>
+<style>
+:root {font: 16px/1.55 Inter, system-ui, sans-serif; color:#153041; background:#eff4f5}
+* {box-sizing:border-box}
+body {margin:0}
+header {color:#effafb;background:#12353d;padding:3.1rem max(5vw,1.2rem) 4rem}
+h1 {font-size:clamp(2rem,5vw,3.7rem);line-height:1.08;margin:.35rem 0 .75rem;letter-spacing:-.045em}
+header p {margin:0;color:#bde4df}
+main {margin:-2rem auto 2rem;width:90%;max-width:1320px}
+section {background:white;border:1px solid #cbdadd;border-radius:15px;padding:1.25rem;margin-bottom:1rem}
+h2 {margin:0 0 .7rem;font-size:1.2rem}
+label {display:block;font-weight:650}
+input,select,button {font:inherit}
+input,select {max-width:100%;border:1px solid #95aeb2;border-radius:8px;padding:.5rem;background:white;color:inherit}
+input[type=file] {margin-top:.35rem}
+small,#status,#count {color:#48636d}
+#status {margin:.65rem 0 0}
+.controls,.pages {display:flex;flex-wrap:wrap;align-items:end;gap:.8rem}
+.controls label {flex:1;min-width:min(15rem,100%)}
+.controls input,.controls select {width:100%}
+.scroll {overflow:auto;max-height:65vh;margin:.9rem 0}
+table {border-collapse:collapse;width:100%;font-size:.89rem}
+th,td {padding:.6rem .7rem;text-align:left;border-bottom:1px solid #e0eaeb;min-width:6.5rem}
+th {position:sticky;top:0;background:#dceceb}
+tr:nth-child(even) {background:#f5f9f9}
+button {border:1px solid #26736b;background:#e9f6f2;border-radius:8px;padding:.35rem .7rem;color:#184b46;cursor:pointer}
+button:disabled {opacity:.5;cursor:default}
+:focus-visible {outline:3px solid #008677;outline-offset:2px}
+</style>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+</head>
+<body>
+<header><p>FEVES · 2022–2025</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Ringkasan tahunan, subtotal, dan selisih harga</p></header>
+<main>
+<section>
+<label for="file">Buka Excel hasil rekonsiliasi</label>
+<input id="file" type="file" accept=".xlsx">
+<p id="status" role="status">File diproses di perangkat ini.</p>
+</section>
+<section id="results" hidden>
+<div class="controls">
+<label>Tab <select id="sheet"></select></label>
+<label>Cari di tab <input id="search" type="search" placeholder="Nama produk, ID grup, atau status"></label>
+</div>
+<div class="scroll" tabindex="0" aria-label="Tabel hasil rekonsiliasi"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<div class="pages"><button id="prev" type="button">Sebelumnya</button><button id="next" type="button">Berikutnya</button><output id="count" aria-live="polite"></output></div>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const file = byId('file'), sheet = byId('sheet'), search = byId('search');
+const status = byId('status'), results = byId('results');
+const prev = byId('prev'), next = byId('next');
+const pageSize = 60;
+let workbook, headings = [], rows = [], page = 0, request = 0;
+
+function render() {
+  const query = search.value.trim().toLocaleLowerCase('id');
+  const matches = query ? rows.filter(row => row.some(value => String(value).toLocaleLowerCase('id').includes(query))) : rows;
+  const offset = page * pageSize;
+  const fragment = document.createDocumentFragment();
+  for (const values of matches.slice(offset, offset + pageSize)) {
+    const row = fragment.appendChild(document.createElement('tr'));
+    headings.forEach((label, index) => {
+      const cell = row.insertCell();
+      cell.textContent = values[index] ?? '';
+    });
+  }
+  byId('body').replaceChildren(fragment);
+  prev.disabled = page === 0;
+  next.disabled = offset + pageSize >= matches.length;
+  byId('count').textContent = matches.length ? `${offset + 1}–${Math.min(offset + pageSize, matches.length)} dari ${matches.length.toLocaleString('id-ID')} baris` : 'Tidak ada baris yang cocok';
+}
+
+function selectSheet() {
+  [headings = [], ...rows] = XLSX.utils.sheet_to_json(workbook.Sheets[sheet.value], {
+    header: 1, raw: false, defval: '', blankrows: false
+  });
+  const row = document.createElement('tr');
+  for (const label of headings) {
+    const cell = row.appendChild(document.createElement('th'));
+    cell.scope = 'col';
+    cell.textContent = label;
+  }
+  byId('head').replaceChildren(row);
+  search.value = '';
+  page = 0;
+  render();
+}
+
+file.addEventListener('change', async () => {
+  const current = ++request;
+  results.hidden = true;
+  if (!file.files.length) {
+    status.textContent = 'File diproses di perangkat ini.';
+    return;
+  }
+  const selected = file.files[0];
+  status.textContent = 'Membaca file…';
+  try {
+    const buffer = await selected.arrayBuffer();
+    if (current !== request) return;
+    if (!window.XLSX) throw new Error('Pembaca Excel gagal dimuat. Muat ulang halaman.');
+    workbook = XLSX.read(buffer);
+    if (!workbook.Sheets.Ringkasan || !workbook.Sheets['Detail SRV'] || !workbook.Sheets['Detail PR']) {
+      throw new Error('Pilih workbook hasil rekonsiliasi yang memiliki tab Ringkasan, Detail SRV, dan Detail PR.');
+    }
+    sheet.replaceChildren(...workbook.SheetNames.map(name => new Option(name, name)));
+    sheet.value = 'Ringkasan';
+    selectSheet();
+    results.hidden = false;
+    status.textContent = selected.name;
+  } catch (error) {
+    status.textContent = error.message || 'File Excel gagal dibaca.';
+  }
+});
+sheet.addEventListener('change', selectSheet);
+search.addEventListener('input', () => { page = 0; render(); });
+prev.addEventListener('click', () => { page--; render(); });
+next.addEventListener('click', () => { page++; render(); });
+</script>
+</body>
+</html>
