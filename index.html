@@ -51,7 +51,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 </aside>
 <main>
 <div class="top"><span class="context">FEVES / Retur penjualan</span><div class="actions">
-<button id="open" class="btn primary" type="button">＋ Buka Excel</button>
+<button id="template" class="btn" type="button">Unduh Template Excel</button><button id="open" class="btn primary" type="button">＋ Buka Excel</button>
 <input id="file" type="file" accept=".xlsx" hidden>
 </div></div>
 <header class="hero"><div><p class="eyebrow">Retur penjualan</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Bandingkan nilai retur, kuantitas, dan selisih harga per tahun.</p></div><span class="period" id="period" hidden></span></header>
@@ -240,6 +240,32 @@ async function openFile(file) {
   }
 }
 
+$('template').onclick=()=>{
+  if (!window.XLSX) {
+    $('status').classList.add('error');
+    $('status').textContent='Pembuat template gagal dimuat. Muat ulang halaman dan coba lagi.';
+    return;
+  }
+  const workbook=XLSX.utils.book_new();
+  const layout=[["2022",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2023",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2024",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2025",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["Ringkasan",["Tahun","Grup cocok","Grup SRV sendiri","Grup PR sendiri","QTY SRV","QTY PR","Nilai SRV","Nilai PR","Selisih PR - SRV","Nilai SRV cocok","Nilai PR cocok","Selisih cocok"]],["Detail SRV",["Sheet sumber","Baris sumber","Tahun","ID Grup","No Faktur","Customer","Date Faktur","No Ref","Warehouse","Product","Qty","Price","QTY × Price"]],["Detail PR",["Sheet sumber","Baris sumber","Tahun","ID Grup","no","invoice","tanggal","remark","sono","sjno","pono","sls","vendor","dpp","ppn","amount","qty","sat","qtyitem1","itemid","itemname","wrh","price","QTY × Price"]],["Cek Beda Harga",["Tahun","Nama setelah normalisasi","Price SRV","Price PR","ID Grup SRV","ID Grup PR"]],["Pengecualian",["Sumber","Sheet","Baris","Dokumen","Tanggal","Produk","QTY","Price","Alasan"]]];
+  for (const [name, columns] of layout) {
+    const rows=name==='Ringkasan' ? [columns,...[2022,2023,2024,2025].map(year=>[year])] : [columns];
+    const tab=XLSX.utils.aoa_to_sheet(rows);
+    tab['!cols']=columns.map(column=>({wch:Math.max(14,column.length+3)}));
+    XLSX.utils.book_append_sheet(workbook,tab,name);
+  }
+  const guide=XLSX.utils.aoa_to_sheet([
+    ['Panduan pengisian'],
+    ['Isi Detail SRV dan Detail PR dengan baris sumber hingga Price. Kolom QTY × Price berisi hasil perkalian QTY dan Price.'],
+    ['Isi tab tahunan dengan kelompok produk dari tahun dokumen dan harga yang sama. Abaikan gramasi saat mencocokkan nama.'],
+    ['Masukkan subtotal SRV dan PR per kelompok. Selisih dihitung dari PR dikurangi SRV.'],
+    ['Isi Ringkasan dengan hasil per tahun. Isi Nilai SRV dan Nilai PR sebagai angka agar grafik dapat terbaca.'],
+    ['Simpan workbook, lalu buka melalui tombol Buka Excel pada dashboard.'],
+  ]);
+  guide['!cols']=[{wch:118}];
+  XLSX.utils.book_append_sheet(workbook,guide,'Petunjuk');
+  XLSX.writeFile(workbook,'Template_Rekonsiliasi_SRV_PR.xlsx');
+};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=()=>{openFile($('file').files[0]);$('file').value='';};
 $('all').onclick=()=>select('Ringkasan');
