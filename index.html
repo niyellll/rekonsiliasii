@@ -2,128 +2,322 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.sheetjs.com; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Rekonsiliasi SRV &amp; PR</title>
 <style>
-:root {font: 16px/1.55 Inter, system-ui, sans-serif; color:#153041; background:#eff4f5}
-* {box-sizing:border-box}
-body {margin:0}
-header {color:#effafb;background:#12353d;padding:3.1rem max(5vw,1.2rem) 4rem}
-h1 {font-size:clamp(2rem,5vw,3.7rem);line-height:1.08;margin:.35rem 0 .75rem;letter-spacing:-.045em}
-header p {margin:0;color:#bde4df}
-main {margin:-2rem auto 2rem;width:90%;max-width:1320px}
-section {background:white;border:1px solid #cbdadd;border-radius:15px;padding:1.25rem;margin-bottom:1rem}
-h2 {margin:0 0 .7rem;font-size:1.2rem}
-label {display:block;font-weight:650}
-input,select,button {font:inherit}
-input,select {max-width:100%;border:1px solid #95aeb2;border-radius:8px;padding:.5rem;background:white;color:inherit}
-input[type=file] {margin-top:.35rem}
-small,#status,#count {color:#48636d}
-#status {margin:.65rem 0 0}
-.controls,.pages {display:flex;flex-wrap:wrap;align-items:end;gap:.8rem}
-.controls label {flex:1;min-width:min(15rem,100%)}
-.controls input,.controls select {width:100%}
-.scroll {overflow:auto;max-height:65vh;margin:.9rem 0}
-table {border-collapse:collapse;width:100%;font-size:.89rem}
-th,td {padding:.6rem .7rem;text-align:left;border-bottom:1px solid #e0eaeb;min-width:6.5rem}
-th {position:sticky;top:0;background:#dceceb}
-tr:nth-child(even) {background:#f5f9f9}
-button {border:1px solid #26736b;background:#e9f6f2;border-radius:8px;padding:.35rem .7rem;color:#184b46;cursor:pointer}
-button:disabled {opacity:.5;cursor:default}
-:focus-visible {outline:3px solid #008677;outline-offset:2px}
+:root{font:15px/1.5 Inter,system-ui,sans-serif;color:#191833;background:#f6f6fb;--ink:#191833;--muted:#5e6079;--line:#e7e6f0;--brand:#5538df;--lav:#eeeaff}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #8f79fa;outline-offset:3px}[hidden]{display:none!important}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+aside{background:#19162f;color:#d7d3e9;padding:29px 17px;display:flex;flex-direction:column;gap:35px}
+.logo{display:flex;align-items:center;gap:11px;padding:0 7px;color:white;font-size:18px;font-weight:750;letter-spacing:-.025em}
+.mark{width:34px;height:34px;background:#755cf2;border-radius:10px;display:grid;place-items:center;font-size:19px}
+.nav-label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#a39bbd;margin:0 10px 9px;font-weight:750}
+nav{display:grid;gap:5px}.nav{border:0;background:transparent;color:#d7d3e9;border-radius:9px;padding:10px 12px;text-align:left;font-weight:650;display:flex;gap:11px;align-items:center}.nav:hover,.nav[aria-current=true]{background:#34285e;color:#fff}.nav:disabled{cursor:default;color:#a39bbd}.ico{display:inline-block;width:18px;text-align:center;color:#b7a8ff}
+aside footer{margin-top:auto;padding:0 10px;color:#b8b0ce;font-size:12px}
+main{min-width:0;padding:28px clamp(18px,3.1vw,55px) 46px;max-width:1750px;width:100%;margin:auto}
+.top,.section-title,.toolbar,.pages,.legend,.file-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,.section-title,.file-strip{justify-content:space-between}.top{margin-bottom:18px}
+.context{color:var(--muted);font-size:13px;font-weight:700}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn,.field{border:1px solid #dcd9eb;border-radius:9px;background:#fff;color:var(--ink);padding:9px 13px;font-weight:650}
+.btn:hover{border-color:#9482ef;background:#faf8ff}.btn:disabled{opacity:.45;cursor:default}.primary{background:var(--brand);color:white;border-color:var(--brand)}.primary:hover{background:#4630bc}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:26px 30px;border-radius:19px;color:white;background:radial-gradient(ellipse at 95% 0%,#7055e5 0%,transparent 58%),linear-gradient(115deg,#27204e,#44329c);position:relative;overflow:hidden}
+.hero p{color:#e1dafa;margin:5px 0 0}.hero h1{font-size:clamp(26px,3.6vw,45px);letter-spacing:-.045em;line-height:1.1;margin:3px 0 8px}.hero .eyebrow{margin:0 0 9px;color:#e1dafa;font-size:12px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}.hero .period{white-space:nowrap;background:#ffffff20;border:1px solid #ffffff40;border-radius:12px;padding:13px 18px;font-size:20px;font-weight:780}
+.file-strip{margin:13px 0 21px;color:var(--muted);font-size:13px}.source{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}.pill{display:inline-block;white-space:nowrap;background:var(--lav);color:#493397;border-radius:50px;padding:4px 9px;font-size:11px;font-weight:800}.file-strip.drag{outline:2px dashed var(--brand);outline-offset:7px}.error{color:#9c2441}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 16px}.card,.panel{background:white;border:1px solid var(--line);box-shadow:0 2px 4px #27204e05;border-radius:14px}.card{padding:14px 16px}.card span{color:var(--muted);display:block;font-size:12px;font-weight:700}.card strong{display:block;margin:5px 0 2px;font-size:clamp(17px,2vw,30px);letter-spacing:-.045em;line-height:1.2}.card small{color:var(--muted);font-size:11px}
+.panel{margin-bottom:16px;padding:17px 19px}.section-title{margin-bottom:12px}.section-title h2{font-size:18px;letter-spacing:-.02em;margin:0}.section-title p{font-size:12px;color:var(--muted);margin:3px 0 0}.legend{font-size:12px;color:var(--muted)}.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;background:#7658ef}.dot.pr{background:#35bda7}
+.chart{display:grid;grid-template-columns:repeat(var(--years),minmax(0,1fr));gap:9px;background:repeating-linear-gradient(to top,transparent 0 34px,#ebe9f4 34px 35px);padding-top:9px}
+.year{border:1px solid transparent;background:transparent;border-radius:10px 10px 0 0;padding:0 4px 4px;color:#504b6d;min-width:0;font-weight:750}.year:hover,.year[aria-pressed=true]{background:#f0ecffb8;border-color:#e0d8ff}.bars{display:flex;justify-content:center;align-items:end;gap:5px;height:113px;margin-bottom:4px}.bar{width:min(29%,35px);border-radius:5px 5px 0 0;background:#7658ef;height:var(--bar);min-height:2px}.bar.pr{background:#35bda7}.year small{display:block;font-size:11px}.chart-note{margin:7px 0 0;color:var(--muted);font-size:12px}
+.toolbar{margin:5px 0 12px}.toolbar input{flex:1;min-width:160px}.field{max-width:100%;min-width:0;font-weight:500}.scroll{overflow:auto;max-height:530px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);min-width:90px}th{position:sticky;top:0;background:#f1eff9;color:#383252;z-index:1;white-space:nowrap}th button{background:none;border:0;color:inherit;padding:0;font-weight:750;text-align:left}th button:hover{color:var(--brand)}td{max-width:390px;overflow-wrap:anywhere}td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}tbody tr:nth-child(even){background:#fbfaff}tbody tr:hover{background:#f3efff}.pages{margin-top:12px;justify-content:flex-end}.pages output{margin-right:auto;color:var(--muted);font-size:13px}.pages .btn{padding:5px 9px}
+@media(max-width:1050px){.shell{grid-template-columns:188px minmax(0,1fr)}aside{padding-inline:12px}}
+@media(max-width:780px){.shell{display:block}aside{padding:12px 16px;gap:10px}aside footer,.nav-label{display:none}nav{display:flex;overflow-x:auto}.nav{white-space:nowrap;padding:7px 9px;font-size:13px}.logo{padding:0}.mark{width:28px;height:28px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding:19px}.hero .period{display:none}main{padding-top:15px}.top{margin-bottom:12px}}
+@media(max-width:400px){.actions{width:100%}.toolbar .field{width:100%}}
 </style>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
 </head>
 <body>
-<header><p>FEVES · 2022–2025</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Ringkasan tahunan, subtotal, dan selisih harga</p></header>
+<div class="shell">
+<aside>
+<div class="logo"><span class="mark" aria-hidden="true">≋</span> Rekonsiliasi</div>
+<div><p class="nav-label">Laporan</p><nav id="nav" aria-label="Bagian laporan">
+<button class="nav" type="button" data-view="Ringkasan"><span class="ico" aria-hidden="true">◫</span> Ringkasan</button>
+<button class="nav" type="button" data-view="tahun"><span class="ico" aria-hidden="true">▤</span> Per tahun</button>
+<button class="nav" type="button" data-view="Cek Beda Harga"><span class="ico" aria-hidden="true">≠</span> Beda harga</button>
+<button class="nav" type="button" data-view="Detail SRV"><span class="ico" aria-hidden="true">↙</span> Detail SRV</button>
+<button class="nav" type="button" data-view="Detail PR"><span class="ico" aria-hidden="true">↗</span> Detail PR</button>
+</nav></div>
+<footer>File Excel dibaca di perangkat Anda.</footer>
+</aside>
 <main>
-<section>
-<label for="file">Buka Excel hasil rekonsiliasi</label>
-<input id="file" type="file" accept=".xlsx">
-<p id="status" role="status">File diproses di perangkat ini.</p>
+<div class="top"><span class="context">FEVES / Retur penjualan</span><div class="actions">
+<button id="demo" class="btn" type="button">Lihat demo</button><button id="open" class="btn primary" type="button">＋ Buka Excel</button>
+<input id="file" type="file" accept=".xlsx" hidden>
+</div></div>
+<header class="hero"><div><p class="eyebrow">Retur penjualan</p><h1>Rekonsiliasi SRV &amp; PR</h1><p>Bandingkan nilai retur, kuantitas, dan selisih harga per tahun.</p></div><span class="period" id="period">2022–2025</span></header>
+<div class="file-strip" id="drop"><div class="source"><span class="pill" id="source">DATA DEMO</span><span id="status" role="status">Angka contoh. Buka atau seret Excel hasil rekonsiliasi ke halaman ini.</span></div></div>
+<section class="cards" id="cards" aria-label="Total rekonsiliasi"></section>
+<section class="panel" aria-labelledby="chart-title">
+<div class="section-title"><div><h2 id="chart-title">Nilai retur per tahun</h2><p>Pilih tahun pada grafik untuk melihat rinciannya.</p></div><div class="legend"><span><i class="dot"></i>SRV</span><span><i class="dot pr"></i>PR</span><button class="btn" id="all" type="button">Semua tahun</button></div></div>
+<div class="chart" id="chart"></div><p class="chart-note" id="chart-note"></p>
 </section>
-<section id="results" hidden>
-<div class="controls">
-<label>Tab <select id="sheet"></select></label>
-<label>Cari di tab <input id="search" type="search" placeholder="Nama produk, ID grup, atau status"></label>
-</div>
+<section class="panel" id="table-panel">
+<div class="section-title"><div><h2 id="table-title">Ringkasan</h2><p id="table-info">Subtotal dihitung dari QTY × Price.</p></div><button class="btn" id="download" type="button">Unduh CSV</button></div>
+<div class="toolbar"><select class="field" id="sheet" aria-label="Tab laporan"></select><input class="field" id="search" type="search" aria-label="Cari di tab" placeholder="Cari produk, ID grup, atau status"><select class="field" id="filter" aria-label="Filter status" hidden></select></div>
 <div class="scroll" tabindex="0" aria-label="Tabel hasil rekonsiliasi"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
-<div class="pages"><button id="prev" type="button">Sebelumnya</button><button id="next" type="button">Berikutnya</button><output id="count" aria-live="polite"></output></div>
+<div class="pages"><output id="count" aria-live="polite"></output><button id="prev" class="btn" type="button">← Sebelumnya</button><button id="next" class="btn" type="button">Berikutnya →</button></div>
 </section>
 </main>
+</div>
 <script>
-const byId = id => document.getElementById(id);
-const file = byId('file'), sheet = byId('sheet'), search = byId('search');
-const status = byId('status'), results = byId('results');
-const prev = byId('prev'), next = byId('next');
-const pageSize = 60;
-let workbook, headings = [], rows = [], page = 0, request = 0;
+const $ = id => document.getElementById(id);
+const money = new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR',maximumFractionDigits:2});
+const compact = new Intl.NumberFormat('id-ID', {notation:'compact',maximumFractionDigits:1});
+const format = new Intl.NumberFormat('id-ID',{maximumFractionDigits:4});
+const pageSize = 40;
+const demoData = new Map();
+const yearHeaders = ['ID Grup','Status','Produk SRV','Produk PR','Price','QTY SRV','QTY PR','Subtotal SRV','Subtotal PR','Selisih QTY PR - SRV','Selisih nilai PR - SRV'];
+const summaryHeaders = ['Tahun','Grup cocok','Grup SRV sendiri','Grup PR sendiri','QTY SRV','QTY PR','Nilai SRV','Nilai PR','Selisih PR - SRV'];
+const sampleNames = ['Sampo Aloe','Masker Rambut','Pewarna Cokelat','Serum Rambut'];
+const demoDetails = {SRV:[], PR:[]};
+const differences = [];
+const summaries = [];
+for (const [i, year] of [2022,2023,2024,2025].entries()) {
+  const sample = [];
+  sampleNames.forEach((name,j) => {
+    const id = `${year}-000${j+1}`, price = [45000,56000,38000,72000][j];
+    const a = Math.round((610+j*138)*(1+i*.21));
+    const b = Math.round((510+j*181)*(1+i*.30));
+    if (j < 3) {
+      sample.push([id,'Cocok',name,name,price,a,b,price*a,price*b,b-a,price*(b-a)]);
+      demoDetails.SRV.push([year,id,name,a,price]);
+      demoDetails.PR.push([year,id,name,b,price]);
+    } else {
+      sample.push([id+'A','Hanya SRV',name,'',price,a,0,price*a,0,-a,-price*a]);
+      sample.push([id+'B','Hanya PR','',name,price+5000,0,b,0,(price+5000)*b,b,(price+5000)*b]);
+      demoDetails.SRV.push([year,id+'A',name,a,price]);
+      demoDetails.PR.push([year,id+'B',name,b,price+5000]);
+      differences.push([year,name,price,price+5000,id+'A',id+'B']);
+    }
+  });
+  const total = col => sample.reduce((sum,row) => sum+row[col],0);
+  summaries.push([year,3,1,1,total(5),total(6),total(7),total(8),total(8)-total(7)]);
+  demoData.set(String(year),[yearHeaders,...sample]);
+}
+demoData.set('Ringkasan',[summaryHeaders,...summaries]);
+demoData.set('Cek Beda Harga',[['Tahun','Nama setelah normalisasi','Price SRV','Price PR','ID Grup SRV','ID Grup PR'],...differences]);
+for (const side of ['SRV','PR']) demoData.set('Detail '+side,[['Tahun','ID Grup','Produk','QTY','Price'],...demoDetails[side]]);
 
-function render() {
-  const query = search.value.trim().toLocaleLowerCase('id');
-  const matches = query ? rows.filter(row => row.some(value => String(value).toLocaleLowerCase('id').includes(query))) : rows;
-  const offset = page * pageSize;
-  const fragment = document.createDocumentFragment();
-  for (const values of matches.slice(offset, offset + pageSize)) {
-    const row = fragment.appendChild(document.createElement('tr'));
-    headings.forEach((label, index) => {
-      const cell = row.insertCell();
-      cell.textContent = values[index] ?? '';
-    });
-  }
-  byId('body').replaceChildren(fragment);
-  prev.disabled = page === 0;
-  next.disabled = offset + pageSize >= matches.length;
-  byId('count').textContent = matches.length ? `${offset + 1}–${Math.min(offset + pageSize, matches.length)} dari ${matches.length.toLocaleString('id-ID')} baris` : 'Tidak ada baris yang cocok';
+let data, header = [], rows = [], matched = [], summary = [], year = '', page = 0;
+let order = {index:-1, direction:1}, generation = 0;
+const value = (row,index) => row[index] ?? '';
+const yearTab = name => /^\d{4}$/.test(name);
+const text = input => String(input ?? '').toLocaleLowerCase('id-ID');
+
+function add(parent,tag,content,className) {
+  const node = document.createElement(tag);
+  if (className) node.className=className;
+  if (content !== undefined) node.textContent=content;
+  parent.append(node);
+  return node;
 }
 
-function selectSheet() {
-  [headings = [], ...rows] = XLSX.utils.sheet_to_json(workbook.Sheets[sheet.value], {
-    header: 1, raw: false, defval: '', blankrows: false
-  });
-  const row = document.createElement('tr');
-  for (const label of headings) {
-    const cell = row.appendChild(document.createElement('th'));
-    cell.scope = 'col';
-    cell.textContent = label;
+function display(cell,column) {
+  if (cell instanceof Date) return cell.toLocaleDateString('id-ID');
+  if (typeof cell !== 'number') return cell ?? '';
+  const title = text(header[column]);
+  if (title === 'tahun') return String(cell);
+  if (title === 'kemiripan') return new Intl.NumberFormat('id-ID',{style:'percent'}).format(cell);
+  return format.format(cell);
+}
+
+function loadData(tabs,filename) {
+  const totals=tabs.get('Ringkasan').slice(1).filter(row => yearTab(String(row[0])) && Number.isFinite(row[6]) && Number.isFinite(row[7]));
+  if (!totals.length) throw new Error('Tab Ringkasan tidak memuat angka tahunan yang dapat dibaca.');
+  data=tabs;
+  summary=totals.sort((a,b)=>Number(a[0])-Number(b[0]));
+  year='';
+  $('source').textContent=filename ? 'EXCEL LOKAL' : 'DATA DEMO';
+  $('status').classList.remove('error');
+  $('status').textContent=filename || 'Angka contoh. Buka atau seret Excel hasil rekonsiliasi ke halaman ini.';
+  $('period').textContent=summary.length>1 ? `${summary[0][0]}–${summary.at(-1)[0]}` : summary[0][0];
+  const names=['Ringkasan',...tabs.keys()].filter((name,i,all) => all.indexOf(name)===i);
+  $('sheet').replaceChildren(...names.map(name => new Option(yearTab(name) ? 'Rekonsiliasi '+name : name,name)));
+  select('Ringkasan');
+}
+
+function renderOverview() {
+  const current=summary.filter(row => !year || String(row[0])===year);
+  const sum=index => current.reduce((total,row)=>total+(Number(row[index])||0),0);
+  const cards=$('cards');
+  cards.replaceChildren();
+  for (const [label,total,currency] of [['Nilai SRV',sum(6),true],['Nilai PR',sum(7),true],['Selisih PR − SRV',sum(7)-sum(6),true],['Grup cocok',sum(1),false]]) {
+    const card=add(cards,'div',undefined,'card');
+    add(card,'span',label);
+    const amount=add(card,'strong',currency ? 'Rp '+compact.format(total) : format.format(total));
+    amount.title=currency ? money.format(total) : format.format(total);
+    add(card,'small',currency ? money.format(total) : 'Tahun dan harga sama');
   }
-  byId('head').replaceChildren(row);
-  search.value = '';
-  page = 0;
+  const chart=$('chart');
+  chart.replaceChildren();
+  chart.style.setProperty('--years',summary.length);
+  const max=Math.max(1,...summary.flatMap(row=>[Math.abs(row[6]),Math.abs(row[7])]));
+  for (const row of summary) {
+    const button=add(chart,'button',undefined,'year');
+    const yr=String(row[0]);
+    button.type='button';
+    button.disabled=!data.has(yr);
+    button.setAttribute('aria-pressed',String(yr===year));
+    button.setAttribute('aria-label',`${yr}, SRV ${money.format(row[6])}, PR ${money.format(row[7])}`);
+    const bars=add(button,'span',undefined,'bars');
+    for (const [amount,className] of [[row[6],'bar'],[row[7],'bar pr']]) {
+      const bar=add(bars,'span',undefined,className);
+      bar.style.setProperty('--bar',100*Math.abs(amount)/max+'%');
+    }
+    add(button,'small',yr);
+    button.title=`SRV ${money.format(row[6])} · PR ${money.format(row[7])}`;
+    button.addEventListener('click',()=>{
+      select(yr);
+      chart.querySelector('[aria-pressed=true]')?.focus();
+    });
+  }
+  const selected=current.length===1 ? current[0] : null;
+  $('chart-note').textContent=selected ? `${selected[0]} · SRV ${money.format(selected[6])} · PR ${money.format(selected[7])}` : 'Tinggi batang menunjukkan besarnya nilai retur.';
+  $('all').disabled=!year && $('sheet').value==='Ringkasan';
+}
+
+function select(name) {
+  if (!data.has(name)) return;
+  $('sheet').value=name;
+  year=yearTab(name) ? name : '';
+  [header=[],...rows]=data.get(name);
+  page=0;
+  order={index:-1,direction:1};
+  $('search').value='';
+  const statusIndex=header.indexOf('Status');
+  $('filter').hidden=statusIndex<0;
+  const statuses=statusIndex<0 ? [] : [...new Set(rows.map(row=>row[statusIndex]).filter(Boolean))].sort();
+  $('filter').replaceChildren(new Option('Semua status',''),...statuses.map(status=>new Option(status,status)));
+  $('table-title').textContent=year ? 'Rekonsiliasi '+year : name;
+  $('table-info').textContent=name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : 'Subtotal dihitung dari QTY × Price.';
+  for (const button of $('nav').querySelectorAll('button')) {
+    const view=button.dataset.view;
+    button.disabled=view==='tahun' ? !summary.some(row=>data.has(String(row[0]))) : !data.has(view);
+    button.setAttribute('aria-current',String(view===(year ? 'tahun' : name)));
+  }
+  renderOverview();
   render();
 }
 
-file.addEventListener('change', async () => {
-  const current = ++request;
-  results.hidden = true;
-  if (!file.files.length) {
-    status.textContent = 'File diproses di perangkat ini.';
-    return;
+function render() {
+  const query=text($('search').value.trim());
+  const status=$('filter').value;
+  const statusIndex=header.indexOf('Status');
+  matched=rows.filter(row=>(!status || row[statusIndex]===status) && (!query || row.some((cell,index)=>text(cell).includes(query) || text(display(cell,index)).includes(query))));
+  if (order.index>=0) {
+    matched.sort((a,b)=>{
+      const x=value(a,order.index), y=value(b,order.index);
+      const result=typeof x==='number' && typeof y==='number' ? x-y : String(x).localeCompare(String(y),'id',{numeric:true});
+      return result*order.direction;
+    });
   }
-  const selected = file.files[0];
-  status.textContent = 'Membaca file…';
+  const offset=page*pageSize;
+  $('head').replaceChildren();
+  const titles=add($('head'),'tr');
+  header.forEach((label,index)=>{
+    const th=add(titles,'th');
+    th.scope='col';
+    if (order.index===index) th.setAttribute('aria-sort',order.direction===1 ? 'ascending' : 'descending');
+    const button=add(th,'button',label+(order.index===index ? (order.direction===1 ? ' ↑' : ' ↓') : ' ↕'));
+    button.type='button';
+    button.addEventListener('click',()=>{
+      order={index,direction:order.index===index ? -order.direction : 1};
+      page=0;
+      render();
+      $('head').querySelectorAll('button')[index].focus();
+    });
+  });
+  const fragment=document.createDocumentFragment();
+  for (const row of matched.slice(offset,offset+pageSize)) {
+    const tr=add(fragment,'tr');
+    header.forEach((_,i)=>add(tr,'td',display(row[i],i),typeof row[i]==='number' ? 'num' : ''));
+  }
+  if (!matched.length) add(add(fragment,'tr'),'td','Tidak ada baris yang cocok.').colSpan=Math.max(1,header.length);
+  $('body').replaceChildren(fragment);
+  $('prev').disabled=page===0;
+  $('next').disabled=offset+pageSize>=matched.length;
+  $('download').disabled=matched.length===0;
+  $('count').textContent=matched.length ? `${format.format(offset+1)}–${format.format(Math.min(offset+pageSize,matched.length))} dari ${format.format(matched.length)} baris` : '0 baris';
+}
+
+async function openFile(file) {
+  if (!file) return;
+  const id=++generation;
+  $('status').classList.remove('error');
+  $('status').textContent='Membaca '+file.name+'…';
   try {
-    const buffer = await selected.arrayBuffer();
-    if (current !== request) return;
-    if (!window.XLSX) throw new Error('Pembaca Excel gagal dimuat. Muat ulang halaman.');
-    workbook = XLSX.read(buffer);
-    if (!workbook.Sheets.Ringkasan || !workbook.Sheets['Detail SRV'] || !workbook.Sheets['Detail PR']) {
-      throw new Error('Pilih workbook hasil rekonsiliasi yang memiliki tab Ringkasan, Detail SRV, dan Detail PR.');
-    }
-    sheet.replaceChildren(...workbook.SheetNames.map(name => new Option(name, name)));
-    sheet.value = 'Ringkasan';
-    selectSheet();
-    results.hidden = false;
-    status.textContent = selected.name;
-  } catch (error) {
-    status.textContent = error.message || 'File Excel gagal dibaca.';
+    const buffer=await file.arrayBuffer();
+    if (id!==generation) return;
+    if (!window.XLSX) throw new Error('Pembaca Excel belum tersedia. Muat ulang halaman dan coba lagi.');
+    const workbook=XLSX.read(buffer,{cellDates:true});
+    if (!['Ringkasan','Detail SRV','Detail PR'].every(name=>workbook.Sheets[name])) throw new Error('Pilih Excel hasil rekonsiliasi yang memuat Ringkasan, Detail SRV, dan Detail PR.');
+    const tabs=new Map(workbook.SheetNames.map(name=>[name,XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:'',blankrows:false})]));
+    loadData(tabs,file.name);
+  } catch(error) {
+    if (id!==generation) return;
+    $('status').classList.add('error');
+    $('status').textContent=error.message || 'File Excel gagal dibaca.';
   }
+}
+
+$('open').onclick=()=>$('file').click();
+$('file').onchange=()=>{openFile($('file').files[0]);$('file').value='';};
+$('demo').onclick=()=>{generation++;loadData(demoData);};
+$('all').onclick=()=>select('Ringkasan');
+$('sheet').onchange=()=>select($('sheet').value);
+$('search').oninput=$('filter').onchange=()=>{page=0;render();};
+$('prev').onclick=()=>{page--;render();};
+$('next').onclick=()=>{page++;render();};
+$('nav').onclick=event=>{
+  const button=event.target.closest('button');
+  if (!button || button.disabled) return;
+  select(button.dataset.view==='tahun' ? year || String(summary.find(row=>data.has(String(row[0])))[0]) : button.dataset.view);
+};
+$('download').onclick=()=>{
+  const quote=cell=>{
+    let string=cell instanceof Date ? cell.toISOString() : String(cell??'');
+    if (typeof cell==='string' && /^[\s]*[=+\-@]|^[\t\r\n]/.test(string)) string="'"+string;
+    return '"'+string.replaceAll('"','""')+'"';
+  };
+  const csv=[header,...matched.map(row=>header.map((_,index)=>value(row,index)))].map(row=>row.map(quote).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=`Rekonsiliasi-${$('sheet').value.replaceAll(' ','-')}.csv`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+let dragDepth=0;
+document.addEventListener('dragenter',event=>{
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  dragDepth++;
+  $('drop').classList.add('drag');
 });
-sheet.addEventListener('change', selectSheet);
-search.addEventListener('input', () => { page = 0; render(); });
-prev.addEventListener('click', () => { page--; render(); });
-next.addEventListener('click', () => { page++; render(); });
+document.addEventListener('dragover',event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();});
+document.addEventListener('dragleave',()=>{
+  dragDepth=Math.max(0,dragDepth-1);
+  if (!dragDepth) $('drop').classList.remove('drag');
+});
+document.addEventListener('drop',event=>{
+  const file=event.dataTransfer.files[0];
+  if (!file) return;
+  event.preventDefault();
+  dragDepth=0;
+  $('drop').classList.remove('drag');
+  openFile(file);
+});
+loadData(demoData);
 </script>
 </body>
 </html>
