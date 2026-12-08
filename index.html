@@ -65,7 +65,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div class="chart" id="chart"></div><p class="chart-note" id="chart-note"></p>
 </section>
 <section class="panel" id="table-panel">
-<div class="section-title"><div><h2 id="table-title">Ringkasan</h2><p id="table-info">Subtotal dihitung dari QTY × Price.</p></div><button class="btn" id="download" type="button">Unduh CSV</button></div>
+<div class="section-title"><div><h2 id="table-title">Ringkasan</h2><p id="table-info">Subtotal dihitung dari QTY × Price.</p></div><div class="actions"><button class="btn primary" id="export-excel" type="button">Unduh Excel Hasil</button><button class="btn" id="download" type="button">Unduh CSV</button></div></div>
 <div class="toolbar"><select class="field" id="sheet" aria-label="Tab laporan"></select><input class="field" id="search" type="search" aria-label="Cari di tab" placeholder="Cari produk, ID grup, atau status"><select class="field" id="filter" aria-label="Filter status" hidden></select></div>
 <div class="scroll" tabindex="0" aria-label="Tabel hasil rekonsiliasi"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
 <div class="pages"><output id="count" aria-live="polite"></output><button id="prev" class="btn" type="button">← Sebelumnya</button><button id="next" class="btn" type="button">Berikutnya →</button></div>
@@ -116,10 +116,15 @@ function loadData(tabs,filename) {
   $('period').hidden=!hasTotals;
   $('cards').hidden=!hasTotals;
   $('chart-panel').hidden=!hasTotals;
-  const names=[...tabs.keys()];
+  const names=[...tabs.keys()].sort((a,b)=>Number(b==='Ringkasan')-Number(a==='Ringkasan'));
+  $('export-excel').hidden=!hasTotals;
   $('sheet').replaceChildren(...names.map(name => new Option(yearTab(name) ? 'Rekonsiliasi '+name : name,name)));
   select(hasTotals ? 'Ringkasan' : tabs.has('PR') ? 'PR' : 'Detail PR');
   for (const id of ['report','nav','nav-label']) $(id).hidden=false;
+}
+
+function summaryHeaderIsName() {
+  return data.get('Ringkasan')?.[0]?.[1]==='Nama di kedua sumber';
 }
 
 function renderOverview() {
@@ -127,12 +132,12 @@ function renderOverview() {
   const sum=index => current.reduce((total,row)=>total+(Number(row[index])||0),0);
   const cards=$('cards');
   cards.replaceChildren();
-  for (const [label,total,currency] of [['Nilai SRV',sum(6),true],['Nilai PR',sum(7),true],['Selisih PR − SRV',sum(7)-sum(6),true],['Grup cocok',sum(1),false]]) {
+  for (const [label,total,currency] of [['Nilai SRV',sum(6),true],['Nilai PR',sum(7),true],['Selisih PR − SRV',sum(7)-sum(6),true],[summaryHeaderIsName() ? 'Nama di kedua sumber' : 'Grup cocok',sum(1),false]]) {
     const card=add(cards,'div',undefined,'card');
     add(card,'span',label);
     const amount=add(card,'strong',currency ? 'Rp '+compact.format(total) : format.format(total));
     amount.title=currency ? money.format(total) : format.format(total);
-    add(card,'small',currency ? money.format(total) : 'Tahun dan harga sama');
+    add(card,'small',currency ? money.format(total) : summaryHeaderIsName() ? 'Nama sama per tahun' : 'Tahun dan harga sama');
   }
   const chart=$('chart');
   chart.replaceChildren();
@@ -227,6 +232,138 @@ function render() {
   $('count').textContent=matched.length ? `${format.format(offset+1)}–${format.format(Math.min(offset+pageSize,matched.length))} dari ${format.format(matched.length)} baris` : '0 baris';
 }
 
+function workbookYear(value) {
+  if (value instanceof Date) return value.getUTCFullYear();
+  if (typeof value==='number') return XLSX.SSF.parse_date_code(value)?.y;
+  const input=String(value ?? '').trim();
+  const iso=input.match(/^([0-9]{4})-[0-9]{2}-[0-9]{2}/);
+  if (iso) return Number(iso[1]);
+  const dmy=input.match(/^[0-9]{1,2}[-/](?:[0-9]{1,2}|[a-z]{3})[-/]([0-9]{4}|[0-9]{2})$/i);
+  if (!dmy) return null;
+  return Number(dmy[1])+(dmy[1].length===2 ? 2000 : 0);
+}
+
+function productKey(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/(?<!\d)\d+(?:[.,]\d+)?\s*(?:kg|gr(?:am)?|g|mg|ml|ltr|liter|l|oz)\b/g,' ')
+    .replace(/[^\p{L}\p{N}_.]|(?<!\d)\.|\.(?!\d)/gu,' ').trim().replace(/\s+/g,' ');
+}
+
+function reconcileInput(tabs) {
+  const references=value=>[...String(value ?? '').toUpperCase().matchAll(/(?<![A-Z0-9])SR-[A-Z]{2,5}\/\d{2}\/\d{2}\/\d{5}(?!\d)/g)].map(m=>m[0]);
+  const links=new Map(), prRefs=new Map(), annual=new Map(), linked=new Map();
+  const audit=[['Sumber','Baris','Dokumen','Tanggal','Produk','QTY','Price','Alasan']];
+  const inputNames=[['PR',tabs.has('PR') ? 'PR' : 'Detail PR'],['SRV',tabs.has('SRV') ? 'SRV' : 'Detail SRV']];
+  const records=[];
+  for (const [side,name] of inputNames) {
+    const [head,...items]=tabs.get(name);
+    const columns=head.map(v=>text(v).trim());
+    const index=names=>columns.findIndex(v=>names.includes(v));
+    const doc=index(side==='PR' ? ['dokumen','invoice'] : ['no faktur','dokumen']);
+    const date=index(side==='PR' ? ['tanggal'] : ['date faktur','tanggal']);
+    const product=index(['produk','product','itemname']);
+    const qty=index(['qty']);
+    const price=index(['price']);
+    const refCols=columns.flatMap((v,i)=>['no srv (jika ada)','no srv','remark'].includes(v) ? [i] : []);
+    if ([doc,date,product,qty,price].includes(-1)) throw new Error('Periksa header tab '+name+'. Kolom dokumen, tanggal, produk, QTY, dan Price wajib ada.');
+    for (const [i,row] of items.entries()) {
+      if (!row[doc] && !row[product]) continue;
+      const id=String(row[doc] ?? '').trim().toUpperCase();
+      const yr=workbookYear(row[date]), key=productKey(row[product]);
+      const q=row[qty], p=row[price];
+      if (!yr || yr<2022 || yr>2025 || !key || !Number.isFinite(q) || !Number.isFinite(p) || !id) {
+        const reason=yr && (yr<2022 || yr>2025) ? 'Di luar 2022–2025' : 'Dokumen, tanggal, produk, QTY, atau Price tidak valid';
+        audit.push([side,i+2,id,row[date],row[product],q,p,reason]);
+        continue;
+      }
+      records.push({side,name,row,id,yr,key,i,product:row[product],q,p,date:row[date]});
+      if (side==='PR') {
+        for (const ref of refCols.flatMap(j=>references(row[j]))) {
+          if (!prRefs.has(id)) prRefs.set(id,new Set());
+          prRefs.get(id).add(ref);
+        }
+      }
+    }
+  }
+  for (const [id,refs] of prRefs) {
+    for (const ref of refs) {
+      if (!links.has(ref)) links.set(ref,new Set());
+      links.get(ref).add(id);
+    }
+  }
+  const seenYears={PR:new Set(),SRV:new Set()};
+  function collect(map,key,record) {
+    if (!map.has(key)) map.set(key,{SRV:[],PR:[]});
+    map.get(key)[record.side].push(record);
+  }
+  const round=n=>Math.round(n*1e6)/1e6;
+  const validRows={PR:new Map(),SRV:new Map()};
+  for (const item of records) {
+    const {side,id,yr,key,i,product,q,p,date}=item;
+    seenYears[side].add(yr);
+    collect(annual,yr+'|'+key,item);
+    const refs=side==='PR' ? [...prRefs.get(id) ?? []] : links.has(id) ? [id] : [];
+    validRows[side].set(i,side==='PR' ? refs.join(' | ') : [...links.get(id) ?? []].sort().join(' | '));
+    if (refs.length===1) collect(linked,refs[0]+'|'+key,item);
+    if (refs.length>1) audit.push([side,i+2,id,date,product,q,p,'Lebih dari satu No SRV; alokasi barang perlu diperiksa']);
+  }
+  for (const [side,name] of inputNames) {
+    const [head,...items]=tabs.get(name);
+    const title=side==='PR' ? 'No SRV (jika ada)' : 'No PR terkait';
+    const existing=head.indexOf(title);
+    const column=existing>=0 ? existing : head.length;
+    const headers=[...head];
+    headers[column]=title;
+    tabs.set(name,[headers,...items.map((item,i)=>{
+      const row=[...item];
+      if (validRows[side].has(i)) row[column]=validRows[side].get(i);
+      return row;
+    })]);
+  }
+  const aggregate=items=>({
+    names:[...new Set(items.map(i=>i.product))].sort().join(' | '),
+    prices:[...new Set(items.map(i=>i.p))].sort((a,b)=>a-b).join(' | '),
+    qty:round(items.reduce((n,i)=>n+i.q,0)),
+    value:round(items.reduce((n,i)=>n+i.q*i.p,0)),
+  });
+  const productRows=[['Tahun','Nama normalisasi','Produk SRV','Produk PR','Harga SRV','Harga PR','QTY SRV','QTY PR','Subtotal SRV','Subtotal PR','Selisih PR - SRV','Status']];
+  const overview=new Map();
+  for (const [key,sides] of [...annual].sort(([a],[b])=>a.localeCompare(b))) {
+    const split=key.indexOf('|'), yr=Number(key.slice(0,split));
+    const a=aggregate(sides.SRV), b=aggregate(sides.PR);
+    const both=sides.SRV.length>0 && sides.PR.length>0;
+    const same=both && a.prices===b.prices;
+    const status=both ? same ? 'Harga sama' : 'Harga berbeda' : sides.SRV.length ? 'Hanya SRV' : 'Hanya PR';
+    productRows.push([yr,key.slice(split+1),a.names,b.names,a.prices,b.prices,a.qty,b.qty,a.value,b.value,round(b.value-a.value),status]);
+    if (!overview.has(yr)) overview.set(yr,[yr,0,0,0,0,0,0,0,0]);
+    const out=overview.get(yr);
+    out[1]+=Number(both);
+    out[2]+=Number(same);
+    out[3]+=Number(both && !same);
+    out[4]+=Number(!both && sides.SRV.length>0);
+    out[5]+=Number(!both && sides.PR.length>0);
+    out[6]+=a.value;
+    out[7]+=b.value;
+  }
+  const docs=[['No SRV','No PR terkait','No PR untuk barang ini','Produk SRV','Produk PR','QTY SRV','QTY PR','Subtotal SRV','Subtotal PR','Selisih PR - SRV','Status']];
+  for (const [key,sides] of [...linked].sort(([a],[b])=>a.localeCompare(b))) {
+    const ref=key.split('|')[0], a=aggregate(sides.SRV), b=aggregate(sides.PR);
+    const status=sides.SRV.length ? sides.PR.length ? 'Nama cocok' : 'Hanya SRV' : 'Hanya PR';
+    docs.push([ref,[...links.get(ref)].sort().join(' | '),[...new Set(sides.PR.map(r=>r.id))].sort().join(' | '),
+      a.names,b.names,a.qty,b.qty,a.value,b.value,round(b.value-a.value),status]);
+  }
+  tabs.set('Ringkasan',[['Tahun','Nama di kedua sumber','Harga sama','Harga berbeda','Hanya SRV','Hanya PR','Nilai SRV','Nilai PR','Selisih PR - SRV'],
+    ...[...overview.values()].map(row=>{row[6]=round(row[6]);row[7]=round(row[7]);row[8]=round(row[7]-row[6]);return row;})]);
+  tabs.set('Subtotal Produk',productRows);
+  tabs.set('Rekon per No SRV',docs.length>1 ? docs : [docs[0]]);
+  tabs.set('Pengecualian',audit);
+  const missingYears=[...seenYears.PR].filter(yr=>!seenYears.SRV.has(yr)).sort();
+  const notes=[];
+  if (missingYears.length) notes.push('Tidak ada data SRV untuk '+missingYears.join(', ')+'.');
+  if (!links.size) notes.push('Isi kolom No SRV di tab PR untuk rekonsiliasi per faktur.');
+  return notes.join(' ');
+}
+
 async function openFile(file) {
   if (!file) return;
   const id=++generation;
@@ -239,7 +376,9 @@ async function openFile(file) {
     const workbook=XLSX.read(buffer,{cellDates:true});
     if (!['PR','SRV'].every(name=>workbook.Sheets[name]) && !['Detail PR','Detail SRV'].every(name=>workbook.Sheets[name])) throw new Error('Pilih workbook dengan tab PR dan SRV, atau file hasil rekonsiliasi lama dengan tab Detail PR dan Detail SRV.');
     const tabs=new Map(workbook.SheetNames.map(name=>[name,XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:'',blankrows:false})]));
+    const note=(tabs.get('Ringkasan')?.length ?? 0)>1 ? '' : reconcileInput(tabs);
     loadData(tabs,file.name);
+    if (note) $('status').textContent+=' · '+note;
   } catch(error) {
     if (id!==generation) return;
     $('status').classList.add('error');
@@ -284,6 +423,26 @@ $('nav').onclick=event=>{
     const first=summary.find(row=>data.has(String(row[0])));
     select(first ? String(first[0]) : 'Subtotal Produk');
   } else select(view);
+};
+$('export-excel').onclick=()=>{
+  const workbook=XLSX.utils.book_new();
+  for (const option of $('sheet').options) {
+    const name=option.value;
+    const contents=data.get(name);
+    const columns=contents[0] || [];
+    const worksheet=XLSX.utils.aoa_to_sheet(contents,{cellDates:true,dateNF:'dd/mm/yyyy'});
+    worksheet['!cols']=columns.map(label=>({wch:/produk|nama|alasan/i.test(label) ? 42 : Math.max(14,String(label).length+4)}));
+    if (worksheet['!ref']) worksheet['!autofilter']={ref:worksheet['!ref']};
+    columns.forEach((label,c)=>{
+      if (!/^(price|nilai|subtotal|selisih (?:pr|nilai))/i.test(label)) return;
+      for (let r=1;r<contents.length;r++) {
+        const cell=worksheet[XLSX.utils.encode_cell({r,c})];
+        if (cell?.t==='n') cell.z='"Rp" #,##0.00;[Red]("Rp" #,##0.00)';
+      }
+    });
+    XLSX.utils.book_append_sheet(workbook,worksheet,name);
+  }
+  XLSX.writeFile(workbook,'Hasil_Rekonsiliasi_SRV_PR.xlsx',{compression:true});
 };
 $('download').onclick=()=>{
   const quote=cell=>{
