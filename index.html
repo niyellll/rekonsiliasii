@@ -150,7 +150,7 @@ function renderOverview() {
     const button=add(chart,'button',undefined,'year');
     const yr=String(row[0]);
     button.type='button';
-    button.disabled=!data.has(yr) && !data.has('Subtotal Produk');
+    button.disabled=!data.has(yr) && !data.has('Subtotal Produk') && !data.has('Hasil Rekon');
     button.setAttribute('aria-pressed',String(yr===year));
     button.setAttribute('aria-label',`${yr}, SRV ${money.format(row[6])}, PR ${money.format(row[7])}`);
     const bars=add(button,'span',undefined,'bars');
