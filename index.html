@@ -43,6 +43,8 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div><p class="nav-label" id="nav-label" hidden>Laporan</p><nav id="nav" aria-label="Bagian laporan" hidden>
 <button class="nav" type="button" data-view="Ringkasan"><span class="ico" aria-hidden="true">◫</span> Ringkasan</button>
 <button class="nav" type="button" data-view="tahun"><span class="ico" aria-hidden="true">▤</span> Per tahun</button>
+<button class="nav" type="button" data-view="Rekon per No SRV"><span class="ico" aria-hidden="true">↔</span> Rekon per No SRV</button>
+<button class="nav" type="button" data-view="Subtotal Produk"><span class="ico" aria-hidden="true">∑</span> Subtotal Produk</button>
 <button class="nav" type="button" data-view="Cek Beda Harga"><span class="ico" aria-hidden="true">≠</span> Beda harga</button>
 <button class="nav" type="button" data-view="Detail SRV"><span class="ico" aria-hidden="true">↙</span> Detail SRV</button>
 <button class="nav" type="button" data-view="Detail PR"><span class="ico" aria-hidden="true">↗</span> Detail PR</button>
@@ -58,7 +60,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div class="file-strip" id="drop"><div class="source"><span class="pill" id="source" hidden>EXCEL LOKAL</span><span id="status" role="status">Buka atau seret file Excel hasil rekonsiliasi ke halaman ini.</span></div></div>
 <div id="report" hidden>
 <section class="cards" id="cards" aria-label="Total rekonsiliasi"></section>
-<section class="panel" aria-labelledby="chart-title">
+<section class="panel" id="chart-panel" aria-labelledby="chart-title">
 <div class="section-title"><div><h2 id="chart-title">Nilai retur per tahun</h2><p>Pilih tahun pada grafik untuk melihat rinciannya.</p></div><div class="legend"><span><i class="dot"></i>SRV</span><span><i class="dot pr"></i>PR</span><button class="btn" id="all" type="button">Semua tahun</button></div></div>
 <div class="chart" id="chart"></div><p class="chart-note" id="chart-note"></p>
 </section>
@@ -101,19 +103,23 @@ function display(cell,column) {
 }
 
 function loadData(tabs,filename) {
-  const totals=tabs.get('Ringkasan').slice(1).filter(row => yearTab(String(row[0])) && Number.isFinite(row[6]) && Number.isFinite(row[7]));
-  if (!totals.length) throw new Error('Tab Ringkasan tidak memuat angka tahunan yang dapat dibaca.');
+  const totals=(tabs.get('Ringkasan') || []).slice(1)
+    .filter(row => yearTab(String(row[0])) && Number.isFinite(row[6]) && Number.isFinite(row[7]));
   data=tabs;
   summary=totals.sort((a,b)=>Number(a[0])-Number(b[0]));
   year='';
+  const hasTotals=summary.length>0;
   $('source').hidden=false;
   $('status').classList.remove('error');
-  $('status').textContent=filename;
-  $('period').textContent=summary.length>1 ? `${summary[0][0]}–${summary.at(-1)[0]}` : summary[0][0];
-  const names=['Ringkasan',...tabs.keys()].filter((name,i,all) => all.indexOf(name)===i);
+  $('status').textContent=hasTotals ? filename : filename+' · Workbook input. Tab PR dan SRV bisa diperiksa di bawah. Ringkasan muncul saat file hasil rekonsiliasi dibuka.';
+  $('period').textContent=summary.length>1 ? `${summary[0][0]}–${summary.at(-1)[0]}` : summary[0]?.[0] ?? '';
+  $('period').hidden=!hasTotals;
+  $('cards').hidden=!hasTotals;
+  $('chart-panel').hidden=!hasTotals;
+  const names=[...tabs.keys()];
   $('sheet').replaceChildren(...names.map(name => new Option(yearTab(name) ? 'Rekonsiliasi '+name : name,name)));
-  select('Ringkasan');
-  for (const id of ['report','nav','nav-label','period']) $(id).hidden=false;
+  select(hasTotals ? 'Ringkasan' : tabs.has('PR') ? 'PR' : 'Detail PR');
+  for (const id of ['report','nav','nav-label']) $(id).hidden=false;
 }
 
 function renderOverview() {
@@ -136,7 +142,7 @@ function renderOverview() {
     const button=add(chart,'button',undefined,'year');
     const yr=String(row[0]);
     button.type='button';
-    button.disabled=!data.has(yr);
+    button.disabled=!data.has(yr) && !data.has('Subtotal Produk');
     button.setAttribute('aria-pressed',String(yr===year));
     button.setAttribute('aria-label',`${yr}, SRV ${money.format(row[6])}, PR ${money.format(row[7])}`);
     const bars=add(button,'span',undefined,'bars');
@@ -147,7 +153,8 @@ function renderOverview() {
     add(button,'small',yr);
     button.title=`SRV ${money.format(row[6])} · PR ${money.format(row[7])}`;
     button.addEventListener('click',()=>{
-      select(yr);
+      if (data.has(yr)) select(yr);
+      else select('Subtotal Produk',yr);
       chart.querySelector('[aria-pressed=true]')?.focus();
     });
   }
@@ -156,10 +163,10 @@ function renderOverview() {
   $('all').disabled=!year && $('sheet').value==='Ringkasan';
 }
 
-function select(name) {
+function select(name, filterYear='') {
   if (!data.has(name)) return;
   $('sheet').value=name;
-  year=yearTab(name) ? name : '';
+  year=yearTab(name) ? name : filterYear;
   [header=[],...rows]=data.get(name);
   page=0;
   order={index:-1,direction:1};
@@ -168,14 +175,14 @@ function select(name) {
   $('filter').hidden=statusIndex<0;
   const statuses=statusIndex<0 ? [] : [...new Set(rows.map(row=>row[statusIndex]).filter(Boolean))].sort();
   $('filter').replaceChildren(new Option('Semua status',''),...statuses.map(status=>new Option(status,status)));
-  $('table-title').textContent=year ? 'Rekonsiliasi '+year : name;
+  $('table-title').textContent=year ? (filterYear ? name+' · '+year : 'Rekonsiliasi '+year) : name;
   $('table-info').textContent=name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : 'Subtotal dihitung dari QTY × Price.';
   for (const button of $('nav').querySelectorAll('button')) {
-    const view=button.dataset.view;
-    button.disabled=view==='tahun' ? !summary.some(row=>data.has(String(row[0]))) : !data.has(view);
-    button.setAttribute('aria-current',String(view===(year ? 'tahun' : name)));
+    const view=resolveView(button.dataset.view);
+    button.hidden=view==='tahun' ? (!data.has('Subtotal Produk') && !summary.some(row=>data.has(String(row[0])))) : !data.has(view);
+    button.setAttribute('aria-current',String(view===name || (view==='tahun' && yearTab(name))));
   }
-  renderOverview();
+  if (summary.length) renderOverview();
   render();
 }
 
@@ -183,7 +190,7 @@ function render() {
   const query=text($('search').value.trim());
   const status=$('filter').value;
   const statusIndex=header.indexOf('Status');
-  matched=rows.filter(row=>(!status || row[statusIndex]===status) && (!query || row.some((cell,index)=>text(cell).includes(query) || text(display(cell,index)).includes(query))));
+  matched=rows.filter(row=>(!year || header[0]!=='Tahun' || String(row[0])===year) && (!status || row[statusIndex]===status) && (!query || row.some((cell,index)=>text(cell).includes(query) || text(display(cell,index)).includes(query))));
   if (order.index>=0) {
     matched.sort((a,b)=>{
       const x=value(a,order.index), y=value(b,order.index);
@@ -230,7 +237,7 @@ async function openFile(file) {
     if (id!==generation) return;
     if (!window.XLSX) throw new Error('Pembaca Excel belum tersedia. Muat ulang halaman dan coba lagi.');
     const workbook=XLSX.read(buffer,{cellDates:true});
-    if (!['Ringkasan','Detail SRV','Detail PR'].every(name=>workbook.Sheets[name])) throw new Error('Pilih Excel hasil rekonsiliasi yang memuat Ringkasan, Detail SRV, dan Detail PR.');
+    if (!['PR','SRV'].every(name=>workbook.Sheets[name]) && !['Detail PR','Detail SRV'].every(name=>workbook.Sheets[name])) throw new Error('Pilih workbook dengan tab PR dan SRV, atau file hasil rekonsiliasi lama dengan tab Detail PR dan Detail SRV.');
     const tabs=new Map(workbook.SheetNames.map(name=>[name,XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:'',blankrows:false})]));
     loadData(tabs,file.name);
   } catch(error) {
@@ -247,23 +254,15 @@ $('template').onclick=()=>{
     return;
   }
   const workbook=XLSX.utils.book_new();
-  const layout=[["2022",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2023",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2024",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["2025",["ID Grup","Status","Produk SRV","Produk PR","Price","QTY SRV","QTY PR","Subtotal SRV","Subtotal PR","Selisih QTY PR - SRV","Selisih nilai PR - SRV","Kemiripan","Kandidat untuk ditinjau"]],["Ringkasan",["Tahun","Grup cocok","Grup SRV sendiri","Grup PR sendiri","QTY SRV","QTY PR","Nilai SRV","Nilai PR","Selisih PR - SRV","Nilai SRV cocok","Nilai PR cocok","Selisih cocok"]],["Detail SRV",["Sheet sumber","Baris sumber","Tahun","ID Grup","No Faktur","Customer","Date Faktur","No Ref","Warehouse","Product","Qty","Price","QTY × Price"]],["Detail PR",["Sheet sumber","Baris sumber","Tahun","ID Grup","no","invoice","tanggal","remark","sono","sjno","pono","sls","vendor","dpp","ppn","amount","qty","sat","qtyitem1","itemid","itemname","wrh","price","QTY × Price"]],["Cek Beda Harga",["Tahun","Nama setelah normalisasi","Price SRV","Price PR","ID Grup SRV","ID Grup PR"]],["Pengecualian",["Sumber","Sheet","Baris","Dokumen","Tanggal","Produk","QTY","Price","Alasan"]]];
+  const layout=[
+    ['PR',['Dokumen','Tanggal','Produk','QTY','Price','No SRV (jika ada)']],
+    ['SRV',['No Faktur','Customer','Date Faktur','No Ref','Warehouse','Product','Qty','Price','No PR terkait','Sumber detail']],
+  ];
   for (const [name, columns] of layout) {
-    const rows=name==='Ringkasan' ? [columns,...[2022,2023,2024,2025].map(year=>[year])] : [columns];
-    const tab=XLSX.utils.aoa_to_sheet(rows);
+    const tab=XLSX.utils.aoa_to_sheet([columns]);
     tab['!cols']=columns.map(column=>({wch:Math.max(14,column.length+3)}));
     XLSX.utils.book_append_sheet(workbook,tab,name);
   }
-  const guide=XLSX.utils.aoa_to_sheet([
-    ['Panduan pengisian'],
-    ['Isi Detail SRV dan Detail PR dengan baris sumber hingga Price. Kolom QTY × Price berisi hasil perkalian QTY dan Price.'],
-    ['Isi tab tahunan dengan kelompok produk dari tahun dokumen dan harga yang sama. Abaikan gramasi saat mencocokkan nama.'],
-    ['Masukkan subtotal SRV dan PR per kelompok. Selisih dihitung dari PR dikurangi SRV.'],
-    ['Isi Ringkasan dengan hasil per tahun. Isi Nilai SRV dan Nilai PR sebagai angka agar grafik dapat terbaca.'],
-    ['Simpan workbook, lalu buka melalui tombol Buka Excel pada dashboard.'],
-  ]);
-  guide['!cols']=[{wch:118}];
-  XLSX.utils.book_append_sheet(workbook,guide,'Petunjuk');
   XLSX.writeFile(workbook,'Template_Rekonsiliasi_SRV_PR.xlsx');
 };
 $('open').onclick=()=>$('file').click();
@@ -273,10 +272,18 @@ $('sheet').onchange=()=>select($('sheet').value);
 $('search').oninput=$('filter').onchange=()=>{page=0;render();};
 $('prev').onclick=()=>{page--;render();};
 $('next').onclick=()=>{page++;render();};
+function resolveView(view) {
+  const detailAliases={'Detail PR':'PR','Detail SRV':'SRV'};
+  return !data.has(view) && data.has(detailAliases[view]) ? detailAliases[view] : view;
+}
 $('nav').onclick=event=>{
   const button=event.target.closest('button');
   if (!button || button.disabled) return;
-  select(button.dataset.view==='tahun' ? year || String(summary.find(row=>data.has(String(row[0])))[0]) : button.dataset.view);
+  const view=resolveView(button.dataset.view);
+  if (view==='tahun') {
+    const first=summary.find(row=>data.has(String(row[0])));
+    select(first ? String(first[0]) : 'Subtotal Produk');
+  } else select(view);
 };
 $('download').onclick=()=>{
   const quote=cell=>{
