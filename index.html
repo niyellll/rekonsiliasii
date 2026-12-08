@@ -41,6 +41,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <aside>
 <div class="logo"><span class="mark" aria-hidden="true">≋</span> Rekonsiliasi</div>
 <div><p class="nav-label" id="nav-label" hidden>Laporan</p><nav id="nav" aria-label="Bagian laporan" hidden>
+<button class="nav" type="button" data-view="Hasil Rekon"><span class="ico" aria-hidden="true">✓</span> Hasil Rekon</button>
 <button class="nav" type="button" data-view="Ringkasan"><span class="ico" aria-hidden="true">◫</span> Ringkasan</button>
 <button class="nav" type="button" data-view="tahun"><span class="ico" aria-hidden="true">▤</span> Per tahun</button>
 <button class="nav" type="button" data-view="Rekon per No SRV"><span class="ico" aria-hidden="true">↔</span> Rekon per No SRV</button>
@@ -98,7 +99,7 @@ function display(cell,column) {
   if (cell instanceof Date) return cell.toLocaleDateString('id-ID');
   if (typeof cell !== 'number') return cell ?? '';
   const title = text(header[column]);
-  if (title === 'tahun') return String(cell);
+  if (title === 'tahun' || title === 'periode tahun') return String(cell);
   if (title === 'kemiripan') return new Intl.NumberFormat('id-ID',{style:'percent'}).format(cell);
   return format.format(cell);
 }
@@ -117,10 +118,11 @@ function loadData(tabs,filename) {
   $('period').hidden=!hasTotals;
   $('cards').hidden=!hasTotals;
   $('chart-panel').hidden=!hasTotals;
-  const names=[...tabs.keys()].sort((a,b)=>Number(b==='Ringkasan')-Number(a==='Ringkasan'));
+  const preferred=['Hasil Rekon','Ringkasan'];
+  const names=[...preferred.filter(name=>tabs.has(name)), ...[...tabs.keys()].filter(name=>!preferred.includes(name))];
   $('export-excel').hidden=!hasTotals;
   $('sheet').replaceChildren(...names.map(name => new Option(yearTab(name) ? 'Rekonsiliasi '+name : name,name)));
-  select(hasTotals ? 'Ringkasan' : tabs.has('PR') ? 'PR' : 'Detail PR');
+  select(tabs.has('Hasil Rekon') && hasTotals ? 'Hasil Rekon' : hasTotals ? 'Ringkasan' : tabs.has('PR') ? 'PR' : 'Detail PR');
   for (const id of ['report','nav','nav-label']) $(id).hidden=false;
 }
 
@@ -160,7 +162,7 @@ function renderOverview() {
     button.title=`SRV ${money.format(row[6])} · PR ${money.format(row[7])}`;
     button.addEventListener('click',()=>{
       if (data.has(yr)) select(yr);
-      else select('Subtotal Produk',yr);
+      else select(data.has('Hasil Rekon') ? 'Hasil Rekon' : 'Subtotal Produk',yr);
       chart.querySelector('[aria-pressed=true]')?.focus();
     });
   }
@@ -182,7 +184,7 @@ function select(name, filterYear='') {
   const statuses=statusIndex<0 ? [] : [...new Set(rows.map(row=>row[statusIndex]).filter(Boolean))].sort();
   $('filter').replaceChildren(new Option('Semua status',''),...statuses.map(status=>new Option(status,status)));
   $('table-title').textContent=year ? (filterYear ? name+' · '+year : 'Rekonsiliasi '+year) : name;
-  $('table-info').textContent=name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : name==='Subtotal Keluarga' ? 'Warna dan gramasi diabaikan untuk keluarga yang dipetakan. QTY mengikuti satuan dari file sumber.' : 'Subtotal dihitung dari QTY × Price.';
+  $('table-info').textContent=name==='Hasil Rekon' ? 'Barang yang muncul di kedua sumber. Selisih = QTY PR dikurangi QTY SRV.' : name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : name==='Subtotal Keluarga' ? 'Warna dan gramasi diabaikan untuk keluarga yang dipetakan. QTY mengikuti satuan dari file sumber.' : 'Subtotal dihitung dari QTY × Price.';
   for (const button of $('nav').querySelectorAll('button')) {
     const view=resolveView(button.dataset.view);
     button.hidden=view==='tahun' ? (!data.has('Subtotal Produk') && !summary.some(row=>data.has(String(row[0])))) : !data.has(view);
@@ -196,7 +198,7 @@ function render() {
   const query=text($('search').value.trim());
   const status=$('filter').value;
   const statusIndex=header.indexOf('Status');
-  matched=rows.filter(row=>(!year || header[0]!=='Tahun' || String(row[0])===year) && (!status || row[statusIndex]===status) && (!query || row.some((cell,index)=>text(cell).includes(query) || text(display(cell,index)).includes(query))));
+  matched=rows.filter(row=>(!year || !['Tahun','Periode Tahun'].includes(header[0]) || String(row[0])===year) && (!status || row[statusIndex]===status) && (!query || row.some((cell,index)=>text(cell).includes(query) || text(display(cell,index)).includes(query))));
   if (order.index>=0) {
     matched.sort((a,b)=>{
       const x=value(a,order.index), y=value(b,order.index);
@@ -406,6 +408,12 @@ async function openFile(file) {
     const note=(tabs.get('Ringkasan')?.length ?? 0)>1 ? '' : reconcileInput(tabs);
     if (!tabs.has('Subtotal Keluarga') && tabs.get('Subtotal Produk')?.[0]?.[1]==='Nama normalisasi') {
       tabs.set('Subtotal Keluarga',familySubtotal(tabs.get('Subtotal Produk')));
+    }
+    if (!tabs.has('Hasil Rekon') && tabs.has('Subtotal Keluarga')) {
+      const rows=tabs.get('Subtotal Keluarga').slice(1)
+        .filter(row=>row[6]==='Kedua sumber')
+        .map(row=>[row[0],row[1],row[3],row[4],row[5]]);
+      tabs.set('Hasil Rekon',[['Periode Tahun','Nama Barang','Total QTY SRV','Total QTY PR','Selisih'],...rows]);
     }
     loadData(tabs,file.name);
     if (note) $('status').textContent+=' · '+note;
