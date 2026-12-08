@@ -44,6 +44,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <button class="nav" type="button" data-view="Ringkasan"><span class="ico" aria-hidden="true">◫</span> Ringkasan</button>
 <button class="nav" type="button" data-view="tahun"><span class="ico" aria-hidden="true">▤</span> Per tahun</button>
 <button class="nav" type="button" data-view="Rekon per No SRV"><span class="ico" aria-hidden="true">↔</span> Rekon per No SRV</button>
+<button class="nav" type="button" data-view="Subtotal Keluarga"><span class="ico" aria-hidden="true">≋</span> Subtotal Keluarga</button>
 <button class="nav" type="button" data-view="Subtotal Produk"><span class="ico" aria-hidden="true">∑</span> Subtotal Produk</button>
 <button class="nav" type="button" data-view="Cek Beda Harga"><span class="ico" aria-hidden="true">≠</span> Beda harga</button>
 <button class="nav" type="button" data-view="Detail SRV"><span class="ico" aria-hidden="true">↙</span> Detail SRV</button>
@@ -181,7 +182,7 @@ function select(name, filterYear='') {
   const statuses=statusIndex<0 ? [] : [...new Set(rows.map(row=>row[statusIndex]).filter(Boolean))].sort();
   $('filter').replaceChildren(new Option('Semua status',''),...statuses.map(status=>new Option(status,status)));
   $('table-title').textContent=year ? (filterYear ? name+' · '+year : 'Rekonsiliasi '+year) : name;
-  $('table-info').textContent=name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : 'Subtotal dihitung dari QTY × Price.';
+  $('table-info').textContent=name==='Cek Beda Harga' ? 'Nama sama setelah normalisasi dengan daftar harga berbeda.' : name==='Subtotal Keluarga' ? 'Warna dan gramasi diabaikan untuk keluarga yang dipetakan. QTY mengikuti satuan dari file sumber.' : 'Subtotal dihitung dari QTY × Price.';
   for (const button of $('nav').querySelectorAll('button')) {
     const view=resolveView(button.dataset.view);
     button.hidden=view==='tahun' ? (!data.has('Subtotal Produk') && !summary.some(row=>data.has(String(row[0])))) : !data.has(view);
@@ -249,6 +250,31 @@ function productKey(value) {
     .replace(/[^\p{L}\p{N}_.]|(?<!\d)\.|\.(?!\d)/gu,' ').trim().replace(/\s+/g,' ');
 }
 
+const familyRules=[["FEVES · Hair Color","^feves (?:hair|harir) colou?r(?: |$)"],["FEVES · Color Cream","^(?:new |old )?feves colou?r cream(?: |$)"],["FEVES · Crystal Colorant","^feves crystal colou?rant(?: |$)"],["Milittle Things · Hypnotic Hair Color","^milittle things hypnotic hair colou?r(?: |$)"],["Madame Gie · Magnifique Lip Liquide","^madam[e]? gie magnifique lip liquide(?: |$)"],["Madame Gie · Silhouette Eyeliner","^madam[e]? gie (?:silhouette|silhoutte) eyeliner(?: |$)"],["Madame Gie · Nail Moji","^madam[e]? gie nail moji(?: |$)"],["Madame Gie · Nail Shell","^madam[e]? gie nail shell(?: |$)"],["Madame Gie · Nail Matte","^madam[e]? gie nail matte(?: |$)"],["Madame Gie · Nail Paint","^madam[e]? gie nail paint(?: |$)"],["Madame Gie · About Pout Lip Liner","^madam[e]? gie about pout lip liner(?: |$)"],["Madame Gie · Blushing My Lips","^madam[e]? gie blushing my lips(?: |$)"]].map(([label,pattern])=>[label,new RegExp(pattern)]);
+function familySubtotal(productRows) {
+  const groups=new Map();
+  for (const [year,key,srv,pr,,,qtySrv,qtyPr,valueSrv,valuePr] of productRows.slice(1)) {
+    const family=familyRules.find(([,pattern])=>pattern.test(key))?.[0];
+    const label=family || key;
+    const id=JSON.stringify([year,label,Boolean(family)]);
+    if (!groups.has(id)) groups.set(id,[year,label,family ? 'Keluarga dipetakan' : 'Nama normalisasi',0,0,0,'',0,0,0,0,0]);
+    const row=groups.get(id);
+    row[3]+=qtySrv;
+    row[4]+=qtyPr;
+    row[7]+=valueSrv;
+    row[8]+=valuePr;
+    row[10]+=srv ? 1 : 0;
+    row[11]+=pr ? 1 : 0;
+  }
+  const result=[...groups.values()];
+  for (const row of result) {
+    row[5]=Math.round((row[4]-row[3])*1e6)/1e6;
+    row[9]=Math.round((row[8]-row[7])*1e6)/1e6;
+    row[6]=row[10] && row[11] ? 'Kedua sumber' : row[10] ? 'Hanya SRV' : 'Hanya PR';
+  }
+  result.sort((a,b)=>a[0]-b[0] || Number(b[6]==='Kedua sumber')-Number(a[6]==='Kedua sumber') || a[1].localeCompare(b[1],'id'));
+  return [['Tahun','Keluarga atau nama','Metode','QTY SRV','QTY PR','Selisih QTY PR−SRV','Status','Subtotal SRV','Subtotal PR','Selisih Rp PR−SRV','Grup nama SRV','Grup nama PR'],...result];
+}
 function reconcileInput(tabs) {
   const references=value=>[...String(value ?? '').toUpperCase().matchAll(/(?<![A-Z0-9])SR-[A-Z]{2,5}\/\d{2}\/\d{2}\/\d{5}(?!\d)/g)].map(m=>m[0]);
   const links=new Map(), prRefs=new Map(), annual=new Map(), linked=new Map();
@@ -355,6 +381,7 @@ function reconcileInput(tabs) {
   tabs.set('Ringkasan',[['Tahun','Nama di kedua sumber','Harga sama','Harga berbeda','Hanya SRV','Hanya PR','Nilai SRV','Nilai PR','Selisih PR - SRV'],
     ...[...overview.values()].map(row=>{row[6]=round(row[6]);row[7]=round(row[7]);row[8]=round(row[7]-row[6]);return row;})]);
   tabs.set('Subtotal Produk',productRows);
+  tabs.set('Subtotal Keluarga',familySubtotal(productRows));
   tabs.set('Rekon per No SRV',docs.length>1 ? docs : [docs[0]]);
   tabs.set('Pengecualian',audit);
   const missingYears=[...seenYears.PR].filter(yr=>!seenYears.SRV.has(yr)).sort();
@@ -377,6 +404,9 @@ async function openFile(file) {
     if (!['PR','SRV'].every(name=>workbook.Sheets[name]) && !['Detail PR','Detail SRV'].every(name=>workbook.Sheets[name])) throw new Error('Pilih workbook dengan tab PR dan SRV, atau file hasil rekonsiliasi lama dengan tab Detail PR dan Detail SRV.');
     const tabs=new Map(workbook.SheetNames.map(name=>[name,XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:'',blankrows:false})]));
     const note=(tabs.get('Ringkasan')?.length ?? 0)>1 ? '' : reconcileInput(tabs);
+    if (!tabs.has('Subtotal Keluarga') && tabs.get('Subtotal Produk')?.[0]?.[1]==='Nama normalisasi') {
+      tabs.set('Subtotal Keluarga',familySubtotal(tabs.get('Subtotal Produk')));
+    }
     loadData(tabs,file.name);
     if (note) $('status').textContent+=' · '+note;
   } catch(error) {
