@@ -26,6 +26,7 @@ main{min-width:0;padding:14px clamp(12px,1.6vw,24px) 24px;max-width:1750px;width
 .file-strip{margin:7px 0 11px;color:var(--muted);font-size:13px}.source{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}.pill{display:inline-block;white-space:nowrap;background:var(--lav);color:#493397;border-radius:50px;padding:4px 9px;font-size:11px;font-weight:800}.file-strip.drag{outline:2px dashed var(--brand);outline-offset:7px}.error{color:#9c2441}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 9px}.card,.panel{background:white;border:1px solid var(--line);box-shadow:0 2px 4px #27204e05;border-radius:9px}.card{padding:8px 10px}.card span{color:var(--muted);display:block;font-size:12px;font-weight:700}.card strong{display:block;margin:5px 0 2px;font-size:clamp(15px,1.6vw,20px);letter-spacing:-.045em;line-height:1.2}.card small{color:var(--muted);font-size:11px}
 .panel{margin-bottom:9px;padding:10px 12px}.section-title{margin-bottom:7px}.section-title h2{font-size:15px;letter-spacing:-.02em;margin:0}.section-title p{font-size:12px;color:var(--muted);margin:3px 0 0}.legend{font-size:12px;color:var(--muted)}.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;background:#7658ef}.dot.pr{background:#35bda7}
+#chart-panel summary{cursor:pointer;font-weight:750;font-size:13px}#chart-panel[open] summary{margin-bottom:8px}
 .chart{display:grid;grid-template-columns:repeat(var(--years),minmax(0,1fr));gap:9px;background:repeating-linear-gradient(to top,transparent 0 34px,#ebe9f4 34px 35px);padding-top:9px}
 .year{border:1px solid transparent;background:transparent;border-radius:10px 10px 0 0;padding:0 4px 4px;color:#504b6d;min-width:0;font-weight:750}.year:hover,.year[aria-pressed=true]{background:#f0ecffb8;border-color:#e0d8ff}.bars{display:flex;justify-content:center;align-items:end;gap:5px;height:65px;margin-bottom:4px}.bar{width:min(29%,35px);border-radius:5px 5px 0 0;background:#7658ef;height:var(--bar);min-height:2px}.bar.pr{background:#35bda7}.year small{display:block;font-size:11px}.chart-note{margin:7px 0 0;color:var(--muted);font-size:12px}
 .toolbar{margin:4px 0 7px}.toolbar input{flex:1;min-width:160px}.field{max-width:100%;min-width:0;font-weight:500}.scroll{overflow:auto;max-height: min(58vh, 620px);border:1px solid var(--line);border-radius:10px}
@@ -62,10 +63,11 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}th,td{
 <div class="file-strip" id="drop"><div class="source"><span class="pill" id="source" hidden>EXCEL LOKAL</span><span id="status" role="status">Buka atau seret file Excel hasil rekonsiliasi ke halaman ini.</span></div></div>
 <div id="report" hidden>
 <section class="cards" id="cards" aria-label="Total rekonsiliasi"></section>
-<section class="panel" id="chart-panel" aria-labelledby="chart-title">
-<div class="section-title"><div><h2 id="chart-title">Nilai retur per tahun</h2><p>Pilih tahun pada grafik untuk melihat rinciannya.</p></div><div class="legend"><span><i class="dot"></i>SRV</span><span><i class="dot pr"></i>PR</span><button class="btn" id="all" type="button">Semua tahun</button></div></div>
+<details class="panel" id="chart-panel">
+<summary id="chart-title">Grafik nilai retur per tahun</summary>
+<div class="section-title"><p>Pilih tahun pada grafik untuk melihat rinciannya.</p><div class="legend"><span><i class="dot"></i>SRV</span><span><i class="dot pr"></i>PR</span><button class="btn" id="all" type="button">Semua tahun</button></div></div>
 <div class="chart" id="chart"></div><p class="chart-note" id="chart-note"></p>
-</section>
+</details>
 <section class="panel" id="table-panel">
 <div class="section-title"><div><h2 id="table-title">Ringkasan</h2><p id="table-info">Subtotal dihitung dari QTY × Price.</p></div><div class="actions"><button class="btn primary" id="export-excel" type="button">Unduh Excel Hasil</button><button class="btn" id="download" type="button">Unduh CSV</button></div></div>
 <div class="toolbar"><select class="field" id="sheet" aria-label="Tab laporan"></select><input class="field" id="search" type="search" aria-label="Cari di tab" placeholder="Cari produk, ID grup, atau status"><select class="field" id="filter" aria-label="Filter status" hidden></select></div>
